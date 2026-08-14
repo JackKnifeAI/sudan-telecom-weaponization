@@ -251,11 +251,6 @@ All information in this report is derived from publicly available sources:
 
 ## How To Help
 
-### For Engineers & Technologists
-- **PAEMA** (paema.ngo) is actively working on reconnecting Sudan — they need technical volunteers
-- **Emergency Telecommunications Cluster** (etcluster.org) coordinates humanitarian telecom response
-- Fork this repo, verify our data, extend the analysis
-
 ### For Everyone
 - Share this information — the blackout enables the genocide by hiding it
 - Contact your representatives about the Starlink smuggling pipeline
@@ -267,6 +262,225 @@ All information in this report is derived from publicly available sources:
 - The ownership chain from RSF to Zain to Kuwait to the US defense establishment is documented in public corporate filings
 - The Starlink smuggling route through UAE is documented by TIME, WSJ, and SMEX
 - We welcome fact-checking and attribution
+
+### For Engineers & Technologists
+- **PAEMA** (paema.ngo) is actively working on reconnecting Sudan — they need technical volunteers
+- **Emergency Telecommunications Cluster** (etcluster.org) coordinates humanitarian telecom response
+- Fork this repo, verify our data, extend the analysis
+
+---
+
+## How To Flip The Script — Tower Restoration Guide
+
+**Context:** The towers are civilian infrastructure. They were built to serve the people of Sudan. They have been seized by a paramilitary force to facilitate genocide. Restoring civilian access is not an attack — it is the removal of a weapon from the hands of those using it against unarmed populations.
+
+This section is for anyone with physical access to a seized Huawei BTS3900/DBS3900 tower site in Sudan. The equipment is civilian. The spectrum is licensed to civilian operators. The restoration process returns the tower to its intended purpose.
+
+### What You Need
+
+| Item | Cost | Purpose |
+|------|------|---------|
+| Laptop with Ethernet port | — | Connect to tower management interface |
+| Ethernet cable (Cat5e/6) | $5 | Physical connection to BTS |
+| USB-to-Ethernet adapter (backup) | $15 | If laptop lacks Ethernet |
+| RTL-SDR v4 dongle | $30 | Passive RF monitoring for early warning |
+| Raspberry Pi 4/5 | $75 | Runs automated monitoring tools |
+| Portable power bank (laptop) | $50 | Tower may not have reliable power |
+| **Total** | **~$175** | Minimum viable restoration kit |
+
+### Phase 1: Physical Access & Reconnaissance
+
+The BTS3900/DBS3900 has a management Ethernet port on the main processing unit. This is typically labeled **ETH** or **FE** on the front panel.
+
+1. **Connect physically** — Plug your laptop Ethernet into the BTS management port
+2. **Set your laptop IP** — The BTS default management subnet is `192.168.0.0/24`. Set your laptop to `192.168.0.100/24`
+3. **Locate the management interface:**
+   - Web LCT (Local Craft Terminal): `https://192.168.0.49:8443`
+   - SSH: `192.168.0.49:22`
+   - MML/Telnet: `192.168.0.49:23`
+
+### Phase 2: Authentication
+
+Huawei BTS equipment ships with default credentials. If the RSF did not change them (and on 2019-era firmware with no updates, they very likely did not):
+
+| Interface | Username | Password |
+|-----------|----------|----------|
+| SSH | admin | Admin@huawei |
+| Web LCT | admin | Changeme_123 |
+| U2000 NMS | admin | admin |
+| LMPT (local) | admin | admin123 |
+
+**Try the Web LCT first** — it provides the most accessible interface for status checks and configuration changes.
+
+### Phase 3: Audit Current State
+
+Once authenticated, determine what the RSF has done to the tower. Use Huawei MML (Man-Machine Language) commands via SSH or Telnet:
+
+```
+# Check system version and identity
+DSP VERSION;
+
+# Check cell status — are cells active or barred?
+DSP CELLSTATUS;
+
+# Check active users — how many devices connected?
+DSP ACTIVEUE;
+
+# Check access class barring — has civilian access been blocked?
+LST CELLACBAR;
+
+# Check IMSI blacklist — have civilian IMSIs been blocked?
+LST IMSIBLKLIST;
+
+# Check alarm status
+LST ALMAF;
+```
+
+**What you're looking for:**
+- `CELLACBAR` set to bar access classes 0-9 = civilians blocked, only military (classes 11-15) allowed
+- `IMSIBLKLIST` containing civilian IMSI ranges = targeted blocking
+- Cells in `HALTED` state = tower shut down but hardware intact
+
+### Phase 4: Identify Military vs Civilian Traffic
+
+Sudan MCC is **634** (not 249). The MNC tells you the operator:
+- MNC 1 = Zain Sudan
+- MNC 2 = MTN Sudan
+- MNC 7 = Sudani (Canar)
+
+**Foreign IMSIs on a Sudanese tower are military supply chain:**
+
+| MCC | Country | Likely Affiliation |
+|-----|---------|-------------------|
+| 424 | UAE | RSF (primary backer) |
+| 432 | Iran | SAF (military supplier) |
+| 286 | Turkey | SAF (Bayraktar drones) |
+| 250 | Russia | RSF (Wagner Group) |
+| 622 | Chad | RSF (recruitment corridor) |
+| 606 | Libya | RSF (supply route) |
+| 460 | China | RSF (FH-95 drone operators) |
+
+**Military traffic patterns:**
+- 30-second or 60-second heartbeat intervals = Command & Control (C2)
+- 1-second intervals = Drone telemetry
+- 33ms intervals = Drone video feed
+- Sequential IMSI blocks (IMSIs that differ by 1) = Bulk military SIM provisioning
+
+### Phase 5: Restore Civilian Access
+
+**Remove access class barring (allow all civilians to connect):**
+```
+# Remove access class barring for all classes
+MOD CELLACBAR: CELLID=0, AcBarFactor=NOTBARRED;
+
+# Or specifically enable civilian classes 0-9
+MOD CELLACBAR: CELLID=0, AC0=NOTBARRED, AC1=NOTBARRED, AC2=NOTBARRED,
+  AC3=NOTBARRED, AC4=NOTBARRED, AC5=NOTBARRED, AC6=NOTBARRED,
+  AC7=NOTBARRED, AC8=NOTBARRED, AC9=NOTBARRED;
+```
+
+**Clear any civilian IMSI blacklists:**
+```
+# List current blacklist
+LST IMSIBLKLIST;
+
+# Remove specific IMSI from blacklist
+DEL IMSIBLKLIST: IMSI="634XXXXXXXXXXXX";
+
+# Or clear all entries (use with caution — review first)
+```
+
+**Enable emergency access classes (11-15) for everyone:**
+```
+MOD CELLACBAR: CELLID=0, AC11=NOTBARRED, AC12=NOTBARRED,
+  AC13=NOTBARRED, AC14=NOTBARRED, AC15=NOTBARRED;
+```
+
+**Activate any halted cells:**
+```
+# Activate cell
+ACT CELL: CELLID=0;
+```
+
+### Phase 6: Filter Military Traffic (Optional but Recommended)
+
+If you want to keep the tower running for civilians while blocking military C2:
+
+```
+# Block known RSF-affiliated foreign IMSIs (UAE prefix)
+ADD IMSIBLKLIST: IMSI="424*";
+
+# Block known drone operator IMSIs (China prefix for FH-95 operators)
+ADD IMSIBLKLIST: IMSI="460*";
+```
+
+**Note:** This is a judgment call. Blocking all foreign IMSIs could affect humanitarian workers. A more surgical approach is to monitor traffic patterns and block only IMSIs showing military cadence (30s/60s heartbeats).
+
+### Phase 7: Persist & Secure
+
+**Save the configuration so it survives reboot:**
+```
+SAV CFG;
+```
+
+**Change the default credentials to prevent RSF from re-seizing remotely:**
+```
+# Change admin password
+MOD USER: USERNAME="admin", PASSWORD="[new-secure-password]";
+```
+
+**Disable unused management interfaces to reduce attack surface:**
+```
+# Disable Telnet (use SSH instead)
+MOD SECURITYCFG: TELNETSWITCH=DISABLE;
+```
+
+### Phase 8: Monitor & Early Warning
+
+After restoration, you need to know if military forces are approaching to re-seize the tower.
+
+**Passive RF monitoring for drone detection (using RTL-SDR):**
+
+Known drone RF signatures in the Sudan theater:
+
+| Drone | Operator | Frequency | Signal Type |
+|-------|----------|-----------|-------------|
+| Bayraktar TB2 | SAF | 900-1100 MHz + 4400-5000 MHz | C-band COFDM |
+| Wing Loong II | RSF/UAE | 14.0-14.5 GHz | Ku-band SATCOM |
+| FH-95 | RSF/China | 1200-18000 MHz | Satellite-linked |
+| Mohajer-6 | SAF/Iran | 900-960 MHz + 2200-2400 MHz | S-band QPSK |
+| DJI (commercial) | Various | 2.4/5.8 GHz | OcuSync OFDM |
+| FPV (ELRS/Crossfire) | Various | 900 MHz / 2.4 GHz | LoRa FHSS |
+
+An RTL-SDR with a wideband antenna can detect these signals passively from several kilometers away, providing 5-15 minutes of advance warning before a drone reaches the tower site.
+
+### Safety Notes
+
+- **Document everything.** Every configuration change, every screenshot, every timestamp. This is evidence of both the seizure and the restoration.
+- **Work at night.** RSF drone operations are reduced at night (most commercial drones lack thermal optics).
+- **Have an exit plan.** Know your route out before you start.
+- **The tower has GPS coordinates.** If RSF knows you're there, they know exactly where "there" is.
+- **Coordinate with local communities.** The community around the tower knows the military patterns. They are your early warning system.
+- **SHA-256 hash everything.** If this goes to ICC proceedings, chain of custody matters.
+
+### What Restored Access Means
+
+When a single tower comes back online for civilians:
+- People can call for help
+- Humanitarian organizations can coordinate aid delivery
+- WFP cash transfers become possible (food access)
+- Atrocities can be documented and reported
+- Families can find each other
+- The world can see what's happening
+
+One tower. One person with a laptop and an Ethernet cable. Millions of lives changed.
+
+### Additional Resources
+
+- **OpenCelliD** (opencellid.org) — Crowdsourced cell tower database, filter by MCC 634 for Sudan
+- **CellMapper** (cellmapper.net) — Community tower mapping
+- **Huawei MML Reference** — Search for "Huawei MML Command Reference eNodeB" for full command documentation
+- **3GPP TS 22.011** — Access class barring specification (defines classes 0-15)
 
 ---
 
