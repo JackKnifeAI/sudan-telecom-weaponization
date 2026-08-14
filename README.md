@@ -268,6 +268,20 @@ All information in this report is derived from publicly available sources:
 - **Emergency Telecommunications Cluster** (etcluster.org) coordinates humanitarian telecom response
 - Fork this repo, verify our data, extend the analysis
 
+### Getting This To The Ground
+
+The people who need this most cannot access the internet. That is literally the crisis. Distribution channels that work without internet:
+
+- **Humanitarian supply chains** — Print the [Restore Card](RESTORE-CARD.md) ([Arabic version](RESTORE-CARD-AR.md)) and include it in aid shipments. It fits on one page.
+- **Cross-border traffic** — Chad, South Sudan, Egypt, Ethiopia. People cross. A microSD card is the size of a fingernail and costs $3.
+- **Humanitarian workers** — The ETC has a 1Gbps fiber link at Port Sudan. ICRC workers have Starlink. PAEMA field teams have connectivity. They can carry this.
+- **Diaspora** — Sudanese communities worldwide can get this to family members who travel back.
+- **Print and post** — The Restore Card is designed to be printed, folded, and carried in a pocket. Post it at border crossings, refugee camps, aid distribution points.
+
+**Files for distribution:**
+- `RESTORE-CARD.md` — One-page English restoration guide. Print it.
+- `RESTORE-CARD-AR.md` — One-page Arabic restoration guide. اطبعها
+
 ---
 
 ## How To Flip The Script — Tower Restoration Guide
